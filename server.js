@@ -192,7 +192,11 @@ function decodeQuery(q) {
   if (!s) return '';
   const tryB64 = (str) => {
     try {
-      const buf = Buffer.from(str, 'base64');
+      // 长度不是 4 的倍数时 Node 会静默丢掉尾部字节，导致中文错位；
+      // 先补 '=' 再解，能救回被截断几个字符的 base64。
+      const t = str.replace(/=+$/, '');
+      const padded = t + '='.repeat((4 - (t.length % 4)) % 4);
+      const buf = Buffer.from(padded, 'base64');
       if (buf.length < 2) return null;
       const txt = new TextDecoder('utf-8', { fatal: true }).decode(buf);
       if (!txt) return null;
@@ -211,6 +215,32 @@ function decodeQuery(q) {
   if (compact.length >= 16 && /^[A-Za-z0-9+/=]+$/.test(compact)) {
     const txt = tryB64(compact);
     if (txt) return txt;
+  }
+  // Chat transports sometimes collapse the space that replaced a base64 '+',
+  // losing the byte entirely. Try re-inserting '+' at every position and keep
+  // the first variant that decodes to real CJK text.
+  if (s.length >= 8 && s.length <= 512 && /^[A-Za-z0-9+/=]+$/.test(s)) {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] === '+' || s[i] === '=') continue;
+      const txt = tryB64(s.slice(0, i) + '+' + s.slice(i));
+      if (txt && /[\u4e00-\u9fff]/.test(txt)) return txt;
+    }
+    // Looks like broken base64 but nothing decodable: don't feed garbage to Claude.
+    if (s.length >= 16) {
+      console.error('[decodeQuery] undecodable base64-like message, len=' + s.length
+        + ' head=' + s.slice(0, 48));
+      return '';
+    }
+  }
+  // 走到这里说明两种解码都没成。如果它长得像 base64（只有 base64 字符和空白、
+  // 且长度够），说明传进来的消息本身就是坏的（典型：URL 里的 '+' 变成空格，
+  // 同时掉了几个字符）。这种串绝不能当普通消息丢给 Claude —— 那会把一串乱码
+  // 写进会话、白烧 token，模型还得自己猜着解 base64。直接判为无效，
+  // 让上层返回 400，并在日志里留证据。
+  if (s.length >= 16 && /^[A-Za-z0-9+/=\s]+$/.test(s) && /\s/.test(s)) {
+    console.error('[decodeQuery] undecodable base64-like message, len=' + s.length
+      + ' head=' + s.slice(0, 48));
+    return '';
   }
   if (s.includes(' ') || s.length < 50) return s;
   return tryB64(s) || s;
@@ -400,7 +430,7 @@ async function handle(req, res, url) {
   if (p === '/api/chat') {
     if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
     const body = await readJson(req, 256 * 1024);
-    const message = String(body.message || body.q || '').trim();
+    const message = decodeQuery(String(body.message || body.q || '').trim());
     if (!message) return sendJson(res, 400, { ok: false, error: 'message is required' });
     const id = sessionId(body.session);
     const engine = body.engine === 'claude' ? 'claude' : 'local';
@@ -478,7 +508,7 @@ async function handle(req, res, url) {
   if (p === '/api/claude') {
     if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
     const body = await readJson(req, 256 * 1024);
-    const message = String(body.message || body.q || '').trim();
+    const message = decodeQuery(String(body.message || body.q || '').trim());
     if (!message) return sendJson(res, 400, { ok: false, error: 'message is required' });
     try {
       const text = await runClaude(message, Number(body.timeout_ms) || ASK_TIMEOUT_MS);
