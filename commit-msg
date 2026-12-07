@@ -1,0 +1,64 @@
+#!/bin/sh
+# commit-msg：强制 harness/hermit 的「需求 / 改动 / 测试」三段式提交信息。
+# 安装到某个仓库：cp commit-msg <repo>/.git/hooks/commit-msg && chmod +x <repo>/.git/hooks/commit-msg
+# 或使用 tools/install-git-hooks.sh / tools/install-git-hooks.ps1。
+# 临时绕过（仅在明确知道原因时）：GIT_COMMIT_MSG_SKIP=1 git commit ...
+
+msg_file="$1"
+msg_source="$2"
+
+[ "$GIT_COMMIT_MSG_SKIP" = "1" ] && exit 0
+# merge / squash 由 git 自动生成标题，不套三段式
+case "$msg_source" in
+  merge|squash) exit 0 ;;
+esac
+[ -f "$msg_file" ] || exit 0
+
+# Windows 工具常给文件加 UTF-8 BOM，会让首行「需求:」匹配失败；先去掉 BOM
+# （不用 sed 的 \357 写法：BRE 里会被当成非法反向引用）
+msg_tmp="${TMPDIR:-/tmp}/commit-msg.$$"
+trap 'rm -f "$msg_tmp"' EXIT INT TERM
+if [ "$(head -c 3 "$msg_file")" = "$(printf '\357\273\277')" ]; then
+  # 顺手把 BOM 从提交信息里去掉，否则 commit 标题会带一个不可见字符
+  tail -c +4 "$msg_file" > "$msg_tmp" 2>/dev/null && cat "$msg_tmp" > "$msg_file"
+fi
+
+fail() {
+  echo "commit-msg: $1" >&2
+  cat >&2 <<'EOF'
+
+提交信息必须包含以下三段（缺一不可，顺序固定，半角冒号）：
+  需求: <用户原始需求/摘要>
+  改动: <主要文件/行为>
+  测试: <实测结果；确实没测就写「未测：原因」>
+
+示例：
+  需求: 修复 19082 卡片上传 20MB 文件超时
+  改动: src/obs/server.py 分片上传超时 30s -> 120s
+  测试: 本地上传 20MB 成功，logs/server.log 无 timeout
+
+本地 commit 未 push 视为未完成：提交后执行 git push origin <当前分支>。
+临时绕过（慎用）：GIT_COMMIT_MSG_SKIP=1 git commit ...
+EOF
+  exit 1
+}
+
+field_value() {
+  # 取第一行「字段: 值」的值部分（去掉行首空白与字段名）
+  sed -n -E "s/^[[:space:]]*$1:[[:space:]]*//p" "$msg_file" | head -n 1
+}
+
+for field in 需求 改动 测试; do
+  grep -q -E "^[[:space:]]*${field}:" "$msg_file" || fail "缺少「${field}:」字段"
+  value=$(field_value "$field")
+  [ -n "$value" ] || fail "「${field}:」内容为空"
+done
+
+test_value=$(field_value 测试)
+case "$test_value" in
+  无|未测|none|None|N/A|n/a|TODO|todo)
+    fail "「测试:」不能只写「$test_value」，请写具体实测结果，或「未测：原因」"
+    ;;
+esac
+
+exit 0

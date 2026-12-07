@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.harness.ocs.tv"
+    android:versionCode="51"
+    android:versionName="1.49">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 电视上直接点「TV版」升级：Android 8+ 需要声明，运行时还要用户允许一次 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 调试端点 /packages 要能报出电视上装了哪些投屏相关应用（电视在用户手里，服务器看不到包列表）。
+         本 APK 只侧载，不上应用商店，QUERY_ALL_PACKAGES 的使用是明确的诊断用途。 -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- 开机自启：BOOT_COMPLETED / QUICKBOOT_POWERON 拉起前台保活服务 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Android 14 起前台服务必须声明类型对应的权限；本服务是 connectedDevice（给外部设备提供投屏接收端） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Android 13+ 显示常驻通知需要用户授权；拒绝也不影响前台服务本身 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 电视：要能装到没有触摸屏、没有 leanback 的设备上 -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- 「无线显示」要拉起电视上厂商自带的投屏接收端。targetSdk 30+ 有包可见性限制，
+         不声明就只能看到自己：这些 queries 让 getLaunchIntentForPackage / resolveActivity
+         能查到投屏应用和系统投屏设置页（查不到时会退化成「没有入口」，不是设备没有）。 -->
+    <queries>
+        <package android:name="com.xgimi.starmirror" />
+        <package android:name="com.nbcast.wirelessscreen" />
+        <package android:name="com.xgimi.easyscreen" />
+        <package android:name="com.xgimi.miracast" />
+        <package android:name="com.xgimi.wirelesscast" />
+        <package android:name="com.xgimi.screenmirror" />
+        <package android:name="com.xgimi.cast" />
+        <package android:name="com.hpplay.happyplay.aw" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.CAST_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.WIFI_DISPLAY_SETTINGS" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:banner="@drawable/banner"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/AppThemeTV">
+
+        <activity
+            android:name=".TvActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode">
+
+            <!-- 电视启动器 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <!-- 普通桌面也能启动（方便在手机上试） -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".ImagePreviewActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
+        <activity
+            android:name=".VideoListActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
+
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
+
+        <activity
+            android:name=".ServerDialogActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Dialog.NoActionBar"
+            android:screenOrientation="landscape" />
+
+        <!-- 自更新：下载好的 APK 通过 content:// 交给系统安装器（Android 7+ 不允许 file:// 直传） -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.harness.ocs.tv.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- 常驻前台服务：持有 18099 接收端、公网心跳、投屏长轮询 / WebSocket -->
+        <service
+            android:name=".KeepAliveService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- START_STICKY 不够时的兜底：15 分钟一次的持久化 Job -->
+        <service
+            android:name=".KeepAliveJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 开机 / 快速开机 / 覆盖安装后自动拉起保活服务 -->
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter android:priority="1000">
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
