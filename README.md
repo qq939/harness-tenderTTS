@@ -90,10 +90,10 @@ curl -s -X POST http://127.0.0.1:8082/api/chat \
 # {"ok":true,...,"reply":"25*4+6 的结果是 106。","intent":"math",...}
 
 # 合成语音（保存 mp3）
-curl -s -o hello.mp3 -X POST 'http://127.0.0.1:8082/api/tts?token=agent' \
+curl -s -o out.mp3 -X POST 'http://127.0.0.1:8082/api/tts?token=agent' \
   -H 'Content-Type: application/json' \
   -d '{"text":"你好，我是语音助手。","voice":"zh-CN-XiaoxiaoNeural","rate":0,"pitch":0,"volume":0}'
-file hello.mp3        # MPEG ADTS / MP3
+file out.mp3           # MPEG ADTS / MP3
 
 # GET 方式合成（x-api-key 也可）
 curl -s -o hi.mp3 'http://127.0.0.1:8082/api/tts?token=agent&q=%E6%AC%A2%E8%BF%8E%E4%BD%BF%E7%94%A8&voice=zh-CN-YunxiNeural'
@@ -102,9 +102,8 @@ curl -s -o hi.mp3 'http://127.0.0.1:8082/api/tts?token=agent&q=%E6%AC%A2%E8%BF%8
 curl -s 'http://127.0.0.1:8082/api/history?session=demo'
 curl -s -X DELETE 'http://127.0.0.1:8082/api/history?session=demo&token=agent'
 
-# 平台标准问答（短文本或含空格走 URL 编码；长内容可 base64）
-curl -s 'http://127.0.0.1:8082/ask/claude?q=你好，请介绍一下自己'
-curl -s "http://127.0.0.1:8082/ask/claude?q=$(printf '请用一句话回复：语音接口测试通过' | base64 -w0)"
+# 平台标准问答（自测统一发这一句；中文/含空格用 --data-urlencode，长内容可 base64 见下）
+curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅回复ok即可' http://127.0.0.1:8082/ask/claude
 ```
 
 ### `/api/chat` 响应字段
@@ -158,10 +157,9 @@ $ curl -s -o /dev/null -w '%{http_code}\n' -X POST 'http://127.0.0.1:8082/api/tt
 $ curl -s -X POST http://127.0.0.1:8082/api/chat -d '{"message":"25*4+6 等于多少"}'
 {"reply":"25*4+6 的结果是 106。","intent":"math",...}
 
-$ python3 -c "import base64;print(base64.b64encode('请回复六个字：接口测试通过'.encode()).decode())"
-6K+35Zue5aSN5YWt5Liq5a2X77ya5o6l5Y+j5rWL6K+V6YCa6L+H
-$ curl -s 'http://127.0.0.1:8082/ask/claude?q=6K%2B35Zue5aSN5YWt5Liq5a2X77ya5o6l5Y%2Bj5rWL6K%2BV6YCa6L%2BH'
-接口测试通过     # HTTP 200, 0.00s
+$ Q=$(printf '此为/ask/claude接口可用性自测，仅回复ok即可' | base64 -w0)
+$ curl -s --get --data-urlencode "q=$Q" http://127.0.0.1:8082/ask/claude
+ok      # HTTP 200, 3.9s（2026-12-07 实测）
 ```
 
 详细变更记录见 `logs/CHANGES.md`。

@@ -46,8 +46,8 @@ curl -s -o out.mp3 -X POST 'http://127.0.0.1:8082/api/tts?token=agent' \
   -H 'Content-Type: application/json' \
   -d '{"text":"你好","voice":"zh-CN-XiaoxiaoNeural","rate":0,"pitch":0,"volume":0}'
 
-# 平台标准问答
-curl -s 'http://127.0.0.1:8082/ask/claude?q=你好'
+# 平台标准问答（自测统一发固定句）
+curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅回复ok即可' 'http://127.0.0.1:8082/ask/claude'
 ```
 
 参数说明：
@@ -83,17 +83,18 @@ curl -s 'http://127.0.0.1:8082/ask/claude?q=你好'
 | 页面没声音 | 先点「试听」确认浏览器未静音；在线合成失败会自动回退系统语音 |
 | 语音目录不可用 | `curl -s 'http://127.0.0.1:8082/api/voices?refresh=1'` 观察错误；离线时前端仍可聊天 |
 | Claude 模式超时/401/502 | 上游渠道可能拒绝嵌套 CLI；接口会自动降级本地引擎（`X-Fallback: local`），日志见 `logs/start.log` |
-| 想快速验证接口 | `curl --get --data-urlencode 'q=只回复两个字：好的' http://127.0.0.1:8082/ask/claude` 秒回「好的」 |
+| 想快速自测 `/ask/claude` | `curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅回复ok即可' http://127.0.0.1:8082/ask/claude` 返回 `ok` |
 
 ## 开发约定
 
 - 改前端只动 `public/`；改本地对话逻辑动 `lib/bot.js`；改语音/语言标签动 `lib/voices.js`。
 - 改完必须重启：`kill $(cat logs/server.pid) && ./user_start.sh`。
-- 交付前自测（至少）：
+- 交付前自测（至少，其中 `/ask/claude` 统一发固定句）：
 
 ```bash
 curl -s http://127.0.0.1:8082/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8082/
 curl -s -X POST http://127.0.0.1:8082/api/chat -H 'Content-Type: application/json' -d '{"message":"你好"}'
 curl -s -o /tmp/t.mp3 -w '%{http_code} %{size_download}\n' -X POST 'http://127.0.0.1:8082/api/tts?token=agent' -H 'Content-Type: application/json' -d '{"text":"测试","voice":"zh-CN-XiaoxiaoNeural"}'
+curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅回复ok即可' http://127.0.0.1:8082/ask/claude
 ```
