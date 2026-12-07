@@ -34,8 +34,11 @@ const API_TOKEN = process.env.API_TOKEN || 'agent';
 const ASK_TIMEOUT_MS = Number(process.env.ASK_TIMEOUT_MS || 600000);
 const TTS_TIMEOUT_MS = Number(process.env.TTS_TIMEOUT_MS || 60000);
 const VOICE_CACHE_MS = 7 * 24 * 3600 * 1000;
+const LOG_DIR = path.join(ROOT, 'logs');
+const ACCESS_LOG = path.join(LOG_DIR, 'access.log');
 
 fs.mkdirSync(TTS_DIR, { recursive: true });
+fs.mkdirSync(LOG_DIR, { recursive: true });
 
 // ---------------------------------------------------------------- persistence
 let history = {};
@@ -187,63 +190,89 @@ async function synthesize(opts) {
 }
 
 // ------------------------------------------------------------------- claude
+const B64_CHARS = /^[A-Za-z0-9+/=]+$/;
+
+// 严格 base64 解码：成功返回文本，失败返回 null（不会静默返回乱码）。
+function tryDecodeB64(str) {
+  try {
+    // 长度不是 4 的倍数时 Node 会静默丢掉尾部字节，导致中文错位；
+    // 先补 '=' 再解，能救回被截断几个字符的 base64。
+    const t = str.replace(/=+$/, '');
+    const padded = t + '='.repeat((4 - (t.length % 4)) % 4);
+    const buf = Buffer.from(padded, 'base64');
+    if (buf.length < 2) return null;
+    const txt = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    if (!txt) return null;
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(txt)) return null;
+    return /[\u4e00-\u9fffA-Za-z0-9]/.test(txt) ? txt : null;
+  } catch (_) { return null; }
+}
+
+// 普通自然语言（英文/中文）长这样：每个词以字母开头、词长正常。
+// 用来避免把 "hello how are you" 这类正常英文误判成坏掉的 base64。
+function looksLikeNaturalText(s) {
+  const t = String(s || '').trim();
+  if (!t || !/\s/.test(t)) return false;
+  const words = t.split(/\s+/);
+  if (words.length < 2) return false;
+  if (!/\p{L}{2,}/u.test(t)) return false;
+  return words.every((w) => w.length <= 24 && /^\p{L}[\p{L}\p{N}'’.,!?;:_-]*$/u.test(w));
+}
+
+// 是否"看起来就是 base64"（只有 base64 字符和空白、长度够、且带编码特征）。
+// 这类串如果解不出来，说明消息在传输中损坏了，绝不能当普通消息喂给 TUI/模型。
+function looksBase64Like(s) {
+  const str = String(s == null ? '' : s);
+  const compact = str.replace(/\s+/g, '');
+  if (compact.length < 16 || !B64_CHARS.test(compact)) return false;
+  if (looksLikeNaturalText(str)) return false;
+  if (/[+/=]/.test(compact)) return true;                       // 典型 base64 符号
+  if (/[0-9]/.test(compact) && /[A-Z]/.test(compact)) return true; // 大小写+数字混合
+  if (/[0-9]/.test(compact) && /\s/.test(str)) return true;     // '+' 被吃成空格后常带数字
+  return compact.length >= 40 && /[0-9]/.test(compact);
+}
+
+// 是否值得尝试 base64 解码（合法 base64 没有空白，比如 "5L2g5aW9"）。
+// 带空白/换行的串一律不算合法 base64 —— 那正是被 URL/聊天层破坏后的典型形态。
+function isBase64Candidate(s) {
+  const t = String(s == null ? '' : s).trim();
+  if (t.length < 8 || !B64_CHARS.test(t)) return false;
+  if (/[+/=]/.test(t)) return true;
+  if (/[a-z]/.test(t) && /[A-Z0-9]/.test(t)) return true;
+  return t.length >= 12 && t.length % 4 === 0;
+}
+
 function decodeQuery(q) {
   const s = String(q == null ? '' : q);
   if (!s) return '';
-  const tryB64 = (str) => {
-    try {
-      // 长度不是 4 的倍数时 Node 会静默丢掉尾部字节，导致中文错位；
-      // 先补 '=' 再解，能救回被截断几个字符的 base64。
-      const t = str.replace(/=+$/, '');
-      const padded = t + '='.repeat((4 - (t.length % 4)) % 4);
-      const buf = Buffer.from(padded, 'base64');
-      if (buf.length < 2) return null;
-      const txt = new TextDecoder('utf-8', { fatal: true }).decode(buf);
-      if (!txt) return null;
-      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(txt)) return null;
-      return /[\u4e00-\u9fffA-Za-z0-9]/.test(txt) ? txt : null;
-    } catch (_) { return null; }
-  };
-  // URLSearchParams turns a literal '+' into a space. Restore those bytes
-  // before trying base64, otherwise the payload is shifted and unusable.
-  const restored = s.replace(/\s+/g, '+');
-  if (restored.length >= 16 && /^[A-Za-z0-9+/=]+$/.test(restored)) {
-    const txt = tryB64(restored);
+  const t = s.trim();
+
+  // 1) 合法 base64（无空白）才解码；解不开时尝试补回传输中丢失的 '+'。
+  if (isBase64Candidate(t)) {
+    const txt = tryDecodeB64(t);
     if (txt) return txt;
-  }
-  const compact = s.replace(/\s+/g, '');
-  if (compact.length >= 16 && /^[A-Za-z0-9+/=]+$/.test(compact)) {
-    const txt = tryB64(compact);
-    if (txt) return txt;
-  }
-  // Chat transports sometimes collapse the space that replaced a base64 '+',
-  // losing the byte entirely. Try re-inserting '+' at every position and keep
-  // the first variant that decodes to real CJK text.
-  if (s.length >= 8 && s.length <= 512 && /^[A-Za-z0-9+/=]+$/.test(s)) {
-    for (let i = 1; i < s.length; i++) {
-      if (s[i] === '+' || s[i] === '=') continue;
-      const txt = tryB64(s.slice(0, i) + '+' + s.slice(i));
-      if (txt && /[\u4e00-\u9fff]/.test(txt)) return txt;
-    }
-    // Looks like broken base64 but nothing decodable: don't feed garbage to Claude.
-    if (s.length >= 16) {
-      console.error('[decodeQuery] undecodable base64-like message, len=' + s.length
-        + ' head=' + s.slice(0, 48));
-      return '';
+    // A transport may swallow a '+' (URL decoding). Try re-inserting '+' at every
+    // position and keep the first variant that decodes to real CJK text.
+    if (t.length >= 8 && t.length <= 512) {
+      for (let i = 1; i < t.length; i++) {
+        if (t[i] === '+' || t[i] === '=') continue;
+        const r = tryDecodeB64(t.slice(0, i) + '+' + t.slice(i));
+        if (r && /[\u4e00-\u9fff]/.test(r)) return r;
+      }
     }
   }
-  // 走到这里说明两种解码都没成。如果它长得像 base64（只有 base64 字符和空白、
-  // 且长度够），说明传进来的消息本身就是坏的（典型：URL 里的 '+' 变成空格，
-  // 同时掉了几个字符）。这种串绝不能当普通消息丢给 Claude —— 那会把一串乱码
-  // 写进会话、白烧 token，模型还得自己猜着解 base64。直接判为无效，
-  // 让上层返回 400，并在日志里留证据。
-  if (s.length >= 16 && /^[A-Za-z0-9+/=\s]+$/.test(s) && /\s/.test(s)) {
-    console.error('[decodeQuery] undecodable base64-like message, len=' + s.length
-      + ' head=' + s.slice(0, 48));
+
+  // 2) 长得就是 base64（含空白/+/=/、长度够），却解不出来：消息已损坏
+  //    （典型：URL 里的 '+' 变成空格、丢了字符）。绝不能把这种乱码当用户消息
+  //    写进 TUI 或喂给模型 —— 返回 ''，让上层回 400，并在日志里留下证据。
+  if (looksBase64Like(s)) {
+    console.error('[decodeQuery] rejected malformed base64 len=' + s.length
+      + ' head=' + JSON.stringify(s.slice(0, 48)));
     return '';
   }
-  if (s.includes(' ') || s.length < 50) return s;
-  return tryB64(s) || s;
+
+  // 3) 普通短文本（"你好"、"hello" 等）原样返回。
+  return s;
 }
 function runClaude(message, timeoutMs) {
   return new Promise((resolve, reject) => {
@@ -328,6 +357,37 @@ function authOk(req, url) {
     req.headers['x-api-key'] || req.headers['authorization']?.replace(/^Bearer\s+/i, '');
   return token === API_TOKEN;
 }
+
+// ---------------------------------------------------------------- access log
+// 是否 base64 输入：形似 base64，或已按 base64 成功解码（短串如 "5L2g5aW9"）。
+function wasBase64(raw, decoded) {
+  const t = String(raw == null ? '' : raw).trim();
+  if (!t) return false;
+  if (looksBase64Like(t)) return true;
+  return !!decoded && decoded !== t && B64_CHARS.test(t);
+}
+
+// 只记录元数据（长度/来源），绝不打印消息正文和 token，避免日志泄漏隐私或密钥。
+function logAccess(req, pathname, info) {
+  const rec = {
+    ts: new Date().toISOString(),
+    path: pathname,
+    method: req.method,
+    ip: (req.socket && req.socket.remoteAddress) || '',
+    xff: String(req.headers['x-forwarded-for'] || '').slice(0, 200),
+    ua: String(req.headers['user-agent'] || '').slice(0, 200),
+    len: info.len,
+    b64: info.b64 === true,
+    decodedLen: info.decodedLen,
+    ok: info.ok !== false,
+  };
+  if (info.note) rec.note = String(info.note).slice(0, 120);
+  const line = JSON.stringify(rec);
+  console.log('[access] ' + line);
+  fs.appendFile(ACCESS_LOG, line + '\n', (e) => {
+    if (e) console.error('[access] append failed:', e.message);
+  });
+}
 function serveStatic(req, res, urlPath) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const file = path.join(PUBLIC_DIR, rel);
@@ -380,7 +440,15 @@ async function handle(req, res, url) {
         q = body || q;
       }
     }
+    const rawQ = String(q == null ? '' : q);
     const message = decodeQuery(q);
+    logAccess(req, p, {
+      len: rawQ.length,
+      b64: wasBase64(rawQ, message),
+      decodedLen: message.length,
+      ok: !!message,
+      note: message ? '' : 'rejected: missing/malformed q',
+    });
     if (!message) return sendText(res, 400, 'missing q');
     // "reply with: X" directives are answered instantly, without spawning Claude.
     const quick = generate(message, { name: '', langPref: 'zh' });
@@ -430,7 +498,15 @@ async function handle(req, res, url) {
   if (p === '/api/chat') {
     if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
     const body = await readJson(req, 256 * 1024);
-    const message = decodeQuery(String(body.message || body.q || '').trim());
+    const rawMsg = String(body.message || body.q || '').trim();
+    const message = decodeQuery(rawMsg);
+    logAccess(req, p, {
+      len: rawMsg.length,
+      b64: wasBase64(rawMsg, message),
+      decodedLen: message.length,
+      ok: !!message,
+      note: message ? '' : 'rejected: missing/malformed message',
+    });
     if (!message) return sendJson(res, 400, { ok: false, error: 'message is required' });
     const id = sessionId(body.session);
     const engine = body.engine === 'claude' ? 'claude' : 'local';
