@@ -8,3 +8,7 @@ uploads/
 dist/
 build/
 config/container.json
+data/
+.venv/
+tmp.png
+sessions/

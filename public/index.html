@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>语声 · 语音聊天机器人</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">声</div>
+      <div class="brand-text">
+        <h1>语声 VoiceBot</h1>
+        <p>聊天 · 315 种神经语音 · 自动朗读</p>
+      </div>
+      <button class="icon-btn mobile-only" id="closeSidebar" aria-label="关闭语音库">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <section class="panel current-voice">
+      <div class="panel-title">当前声音</div>
+      <div class="voice-now">
+        <span class="voice-avatar" id="currentEmoji">柔</span>
+        <div class="voice-now-text">
+          <strong id="currentName">小晓 · 温柔女声</strong>
+          <span id="currentMeta">zh-CN · Female</span>
+        </div>
+        <button class="icon-btn" id="previewCurrent" title="试听当前声音">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">对话引擎</div>
+      <div class="segmented" id="engineSwitch" role="tablist">
+        <button class="seg active" data-engine="local">本地快聊</button>
+        <button class="seg" data-engine="claude">Claude AI</button>
+      </div>
+      <p class="hint" id="engineHint">本地引擎即时响应；Claude AI 由容器内 Claude 生成，可能较慢。</p>
+    </section>
+
+    <section class="panel grow">
+      <div class="panel-title row">
+        <span>语音库</span>
+        <span class="badge" id="voiceCount">加载中…</span>
+      </div>
+      <div class="preset-strip" id="presetStrip"></div>
+
+      <div class="filters">
+        <input type="search" id="voiceSearch" placeholder="搜索声音 / 语言 / 地区" autocomplete="off" />
+        <div class="filter-row">
+          <select id="langFilter"><option value="">全部语言</option></select>
+          <select id="genderFilter">
+            <option value="">全部性别</option>
+            <option value="Female">女声</option>
+            <option value="Male">男声</option>
+          </select>
+        </div>
+      </div>
+      <div class="voice-list" id="voiceList" role="listbox" aria-label="语音列表"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title row"><span>朗读设置</span>
+        <label class="switch"><input type="checkbox" id="autoRead" checked /><span></span><em>自动朗读</em></label>
+      </div>
+      <label class="slider-row">
+        <span>语速 <b id="rateVal">0%</b></span>
+        <input type="range" id="rateRange" min="-50" max="80" step="5" value="0" />
+      </label>
+      <label class="slider-row">
+        <span>音调 <b id="pitchVal">0Hz</b></span>
+        <input type="range" id="pitchRange" min="-50" max="50" step="5" value="0" />
+      </label>
+      <label class="slider-row">
+        <span>音量 <b id="volumeVal">0%</b></span>
+        <input type="range" id="volumeRange" min="-50" max="50" step="5" value="0" />
+      </label>
+    </section>
+  </aside>
+
+  <main class="chat">
+    <header class="topbar">
+      <button class="icon-btn mobile-only" id="openSidebar" aria-label="打开语音库">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="topbar-title">
+        <strong>语音聊天</strong>
+        <span class="status"><i class="dot" id="healthDot"></i><span id="healthText">连接中…</span></span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="stopBtn" title="停止朗读" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+        </button>
+        <button class="icon-btn" id="clearBtn" title="清空对话">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 10v6M14 10v6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="messages" id="messages" aria-live="polite">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-orb"><span>声</span></div>
+        <h2>你好，我是语声</h2>
+        <p>选一个喜欢的声音，随便聊点什么——我的每条回复都会直接朗读出来。</p>
+        <div class="empty-chips">
+          <button data-say="你好，介绍一下你自己">你好，介绍一下你自己</button>
+          <button data-say="讲个笑话">讲个笑话</button>
+          <button data-say="你有什么声音">你有什么声音</button>
+          <button data-say="25*4+6 等于多少">25*4+6 等于多少</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="suggestions" id="suggestions"></div>
+
+    <form class="composer" id="composer">
+      <button type="button" class="icon-btn mic" id="micBtn" title="语音输入">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3M9 20h6"/></svg>
+      </button>
+      <textarea id="input" rows="1" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）" autocomplete="off"></textarea>
+      <button type="submit" class="send-btn" id="sendBtn" aria-label="发送">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+      </button>
+    </form>
+    <div class="footnote">本地引擎离线可聊 · 语音由 Edge Neural TTS 生成 · 程序接口见 /api/voices、/api/chat、/api/tts</div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>
