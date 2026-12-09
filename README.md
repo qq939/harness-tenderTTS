@@ -131,12 +131,14 @@ curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅�
 |------|------------------|---------------------|
 | 底层 | `lib/bot.js` 规则引擎 | 容器内 `claude` CLI（`run_claude.js` 桥接） |
 | 速度 | 毫秒级、离线可用 | 数十秒起，取决于上游 |
-| 擅长 | 问候/算术/笑话/时间/话题/记名字/中英切换 | 开放域推理、写作、复杂问答 |
+| 擅长 | 问候/算术/笑话/时间/话题/记名字/中英切换/规则引擎与双引擎答疑 | 开放域推理、写作、复杂问答 |
 | 接口 | `POST /api/chat`，body 里 `{"engine":"local"}`（可省略） | `POST /api/chat`，body 里 `{"engine":"claude"}`；`POST /api/claude`；平台标准 `GET/POST /ask/claude?q=` |
 | 失败表现 | — | 自动降级本地引擎：`/api/chat` 返回 `engine:"local-fallback"` + `warning`；`/ask/claude` 返回 200 + 响应头 `X-Fallback: local` |
 
 Claude 上游不可用时自动降级本地引擎，服务端日志记录真实原因。`只回复…：X`、`请回复…：X`、
 `仅回复X即可` 这类显式指令由本地引擎直接回 `X`，不启动 Claude（用于接口自测）。
+问「规则引擎是什么」也会由本地引擎直接解释（`intent=ruleengine`），问两种模式区别返回
+`intent=engine`。
 
 ## 环境变量
 

@@ -61,6 +61,7 @@ curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅�
 - **本地快聊（local）**：`POST /api/chat` 的 `engine` 省略或为 `local`，走 `lib/bot.js`，毫秒级、离线。
 - **Claude AI（claude）**：`engine:"claude"`、`POST /api/claude` 或平台标准 `GET/POST /ask/claude?q=`，走容器内 Claude，慢；上游不可用时降级本地（`engine:"local-fallback"` / 响应头 `X-Fallback: local`）。
 - 自测固定句「此为/ask/claude接口可用性自测，仅回复ok即可」及其变体（`仅回复X即可`）由本地规则直接回 `X`，不启动 Claude。
+- 本地引擎可直接答疑：问「规则引擎/rule engine」返回概念解释（`intent=ruleengine`），问两种模式区别返回 `intent=engine`。
 
 ## 页面使用
 
