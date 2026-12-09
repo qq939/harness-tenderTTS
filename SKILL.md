@@ -56,6 +56,12 @@ curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅�
 - `rate`：-50 ~ 80（百分比）；`pitch`：-50 ~ 50（Hz）；`volume`：-50 ~ 50（百分比）。
 - `session`：任意 `[A-Za-z0-9_-]` 字符串，用于隔离历史。
 
+## 两种引擎
+
+- **本地快聊（local）**：`POST /api/chat` 的 `engine` 省略或为 `local`，走 `lib/bot.js`，毫秒级、离线。
+- **Claude AI（claude）**：`engine:"claude"`、`POST /api/claude` 或平台标准 `GET/POST /ask/claude?q=`，走容器内 Claude，慢；上游不可用时降级本地（`engine:"local-fallback"` / 响应头 `X-Fallback: local`）。
+- 自测固定句「此为/ask/claude接口可用性自测，仅回复ok即可」及其变体（`仅回复X即可`）由本地规则直接回 `X`，不启动 Claude。
+
 ## 页面使用
 
 1. 打开 `/`，左栏选语言/性别/搜索，点发音人即可切换。

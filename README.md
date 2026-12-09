@@ -125,10 +125,18 @@ curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅�
 
 `engine` 取 `local`（默认，即时）或 `claude`（容器内 Claude，可能几十秒）。
 
-Claude 上游不可用时自动降级本地引擎：`/api/chat` 返回 `engine: "local-fallback"` 和
-`warning` 字段（页面提示）；`/ask/claude` 返回 HTTP 200 并带响应头 `X-Fallback: local`，
-服务端日志记录真实原因。`只回复…：X` / `请回复…：X` 这类显式指令由本地引擎直接回 `X`，
-不启动 Claude。
+### 本地快聊 vs Claude AI
+
+| 维度 | 本地快聊（local） | Claude AI（claude） |
+|------|------------------|---------------------|
+| 底层 | `lib/bot.js` 规则引擎 | 容器内 `claude` CLI（`run_claude.js` 桥接） |
+| 速度 | 毫秒级、离线可用 | 数十秒起，取决于上游 |
+| 擅长 | 问候/算术/笑话/时间/话题/记名字/中英切换 | 开放域推理、写作、复杂问答 |
+| 接口 | `POST /api/chat`，body 里 `{"engine":"local"}`（可省略） | `POST /api/chat`，body 里 `{"engine":"claude"}`；`POST /api/claude`；平台标准 `GET/POST /ask/claude?q=` |
+| 失败表现 | — | 自动降级本地引擎：`/api/chat` 返回 `engine:"local-fallback"` + `warning`；`/ask/claude` 返回 200 + 响应头 `X-Fallback: local` |
+
+Claude 上游不可用时自动降级本地引擎，服务端日志记录真实原因。`只回复…：X`、`请回复…：X`、
+`仅回复X即可` 这类显式指令由本地引擎直接回 `X`，不启动 Claude（用于接口自测）。
 
 ## 环境变量
 
