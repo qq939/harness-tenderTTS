@@ -31,7 +31,7 @@ const RUN_CLAUDE = path.join(ROOT, 'run_claude.js');
 
 const PORT = Number(process.env.PORT || 8082);
 const API_TOKEN = process.env.API_TOKEN || 'agent';
-const ASK_TIMEOUT_MS = Number(process.env.ASK_TIMEOUT_MS || 600000);
+const ASK_TIMEOUT_MS = Number(process.env.ASK_TIMEOUT_MS || 900000); // 15 min: wait for slow Claude instead of early fallback
 const TTS_TIMEOUT_MS = Number(process.env.TTS_TIMEOUT_MS || 60000);
 const VOICE_CACHE_MS = 7 * 24 * 3600 * 1000;
 const LOG_DIR = path.join(ROOT, 'logs');
@@ -518,7 +518,7 @@ async function handle(req, res, url) {
       let warning = null;
       if (engine === 'claude') {
         try {
-          const out = await runClaude(message, Number(body.timeout_ms) || 300000);
+          const out = await runClaude(message, Number(body.timeout_ms) || ASK_TIMEOUT_MS);
           reply = cleanForSpeech(out.slice(0, 8000));
           intent = 'claude';
           replyLang = /[\u4e00-\u9fff]/.test(reply) ? 'zh' : 'en';

@@ -574,7 +574,7 @@ function bindEvents() {
       state.engine = b.dataset.engine;
       $$('#engineSwitch .seg').forEach((x) => x.classList.toggle('active', x === b));
       $('#engineHint').textContent = state.engine === 'claude'
-        ? 'Claude AI 模式：由容器内 Claude 生成回复，通常需要几十秒，请耐心等待。'
+        ? 'Claude AI 模式：由容器内 Claude 生成回复，可能需要几十秒到数分钟（最长等待 15 分钟），请耐心等待。'
         : '本地引擎即时响应；Claude AI 由容器内 Claude 生成，可能较慢。';
       saveLocal();
     });
@@ -595,7 +595,7 @@ function applySettingsToUI() {
   setVolume(state.volume);
   $$('#engineSwitch .seg').forEach((b) => b.classList.toggle('active', b.dataset.engine === state.engine));
   if (state.engine === 'claude') {
-    $('#engineHint').textContent = 'Claude AI 模式：由容器内 Claude 生成回复，通常需要几十秒，请耐心等待。';
+    $('#engineHint').textContent = 'Claude AI 模式：由容器内 Claude 生成回复，可能需要几十秒到数分钟（最长等待 15 分钟），请耐心等待。';
   }
 }
 

@@ -89,7 +89,7 @@ curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅�
 | `/api/tts` 502 | 检查外网与 `python3 -c "import edge_tts"`；日志 `[ /api/tts ]` 会有原因 |
 | 页面没声音 | 先点「试听」确认浏览器未静音；在线合成失败会自动回退系统语音 |
 | 语音目录不可用 | `curl -s 'http://127.0.0.1:8082/api/voices?refresh=1'` 观察错误；离线时前端仍可聊天 |
-| Claude 模式超时/401/502 | 上游渠道可能拒绝嵌套 CLI；接口会自动降级本地引擎（`X-Fallback: local`），日志见 `logs/start.log` |
+| Claude 模式超时/401/502 | 上游渠道可能拒绝嵌套 CLI；接口会自动降级本地引擎（`X-Fallback: local`），日志见 `logs/start.log`。Claude 调用默认超时 15 分钟（`ASK_TIMEOUT_MS=900000`），慢时请耐心等待，不要过早降级 |
 | 想快速自测 `/ask/claude` | `curl -s --get --data-urlencode 'q=此为/ask/claude接口可用性自测，仅回复ok即可' http://127.0.0.1:8082/ask/claude` 返回 `ok` |
 
 ## 开发约定

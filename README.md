@@ -146,7 +146,7 @@ Claude 上游不可用时自动降级本地引擎，服务端日志记录真实�
 |------|------|------|
 | `PORT` | `8082` | 监听端口 |
 | `API_TOKEN` | `agent` | TTS / 删除历史鉴权 token |
-| `ASK_TIMEOUT_MS` | `600000` | `/ask/claude` 单次超时 |
+| `ASK_TIMEOUT_MS` | `900000` | Claude 单次超时（15 分钟），适用于 `/ask/claude`、`/api/claude` 与 `/api/chat` 的 claude 模式 |
 | `TTS_TIMEOUT_MS` | `60000` | 单次语音合成超时 |
 
 ## 自测记录
