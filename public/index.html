@@ -94,6 +94,9 @@
         <span class="status"><i class="dot" id="healthDot"></i><span id="healthText">连接中…</span></span>
       </div>
       <div class="topbar-actions">
+        <button class="icon-btn mobile-only" id="openReader" title="朗读">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M5 5h14v14H5zM8 9h8M8 13h5"/></svg>
+        </button>
         <button class="icon-btn" id="stopBtn" title="停止朗读" disabled>
           <svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
         </button>
@@ -130,6 +133,32 @@
     </form>
     <div class="footnote">本地引擎离线可聊 · 语音由 Edge Neural TTS 生成 · 程序接口见 /api/voices、/api/chat、/api/tts</div>
   </main>
+
+  <aside class="reader" id="reader">
+    <div class="reader-head">
+      <div class="brand-mark small">读</div>
+      <div class="reader-title">
+        <h2>朗读</h2>
+        <p>粘贴文字，用当前声音朗读</p>
+      </div>
+      <button class="icon-btn mobile-only" id="closeReader" aria-label="关闭朗读">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="reader-voice">
+      <span>当前声音</span>
+      <strong id="readerVoiceName">小晓 · 温柔女声</strong>
+    </div>
+    <textarea id="readText" placeholder="把需要朗读的文字粘贴到这里…" spellcheck="false"></textarea>
+    <div class="reader-actions">
+      <span class="reader-count" id="readCount">0 字</span>
+      <button class="read-btn" id="readBtn">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+        朗读
+      </button>
+    </div>
+    <p class="reader-hint">使用与语音聊天相同的音色、语速、音调和音量。</p>
+  </aside>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/app.js"></script>

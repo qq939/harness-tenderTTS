@@ -88,6 +88,8 @@ function renderCurrentVoice() {
   $('#currentEmoji').textContent = v.icon || fallbackIcon;
   $('#currentName').textContent = v.label || v.shortName;
   $('#currentMeta').textContent = [v.locale, v.langLabel || '', genderZh(v.gender)].filter(Boolean).join(' · ');
+  const rv = $('#readerVoiceName');
+  if (rv) rv.textContent = v.label || v.shortName;
 }
 
 function renderPresets() {
@@ -257,6 +259,13 @@ function previewVoice() {
     return;
   }
   speak(sampleText());
+}
+
+function updateReadCount() {
+  const ta = $('#readText');
+  const el = $('#readCount');
+  if (!ta || !el) return;
+  el.textContent = ta.value.length + ' 字';
 }
 
 /* ------------------------------------------------------------- speech */
@@ -580,6 +589,14 @@ function bindEvents() {
     });
   });
   $('#previewCurrent').addEventListener('click', previewVoice);
+  $('#readText').addEventListener('input', updateReadCount);
+  $('#readBtn').addEventListener('click', () => {
+    const text = $('#readText').value.trim();
+    if (!text) { toast('请先粘贴要朗读的文字', true); return; }
+    speak(text);
+  });
+  $('#openReader').addEventListener('click', () => $('#reader').classList.add('open'));
+  $('#closeReader').addEventListener('click', () => $('#reader').classList.remove('open'));
   $('#stopBtn').addEventListener('click', stopSpeech);
   $('#clearBtn').addEventListener('click', clearHistory);
   $('#openSidebar').addEventListener('click', () => $('#sidebar').classList.add('open'));
@@ -606,6 +623,7 @@ async function init() {
   renderCurrentVoice();
   renderPresets();
   bindEvents();
+  updateReadCount();
   setupMic();
   setRate(state.rate); setPitch(state.pitch); setVolume(state.volume);
   checkHealth();
