@@ -591,8 +591,7 @@ function bindEvents() {
   $('#previewCurrent').addEventListener('click', previewVoice);
   $('#readText').addEventListener('input', updateReadCount);
   $('#readBtn').addEventListener('click', () => {
-    const text = $('#readText').value.trim();
-    if (!text) { toast('请先粘贴要朗读的文字', true); return; }
+    const text = $('#readText').value.trim() || '请输入朗读文字';
     speak(text);
   });
   $('#openReader').addEventListener('click', () => $('#reader').classList.add('open'));
